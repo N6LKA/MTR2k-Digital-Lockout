@@ -2,7 +2,7 @@
 
 Software lockout for an MTR2000 repeater that runs both AllStar and Pi-Star: while any digital mode is in use, AllStar is kept from transmitting. No wiring or wildcard changes.
 
-**Status:** in development. Running on one repeater, still being tested on the air.
+**Status:** v1.0.0. Running and tested on the air with ASL3 and Pi-Star.
 
 ## How it works
 
@@ -24,20 +24,20 @@ Make one shared key and use it on both machines: `openssl rand -hex 32`
 
 ```bash
 cd /tmp && rm -rf MTR2k-Digital-Lockout
-git clone -b develop https://github.com/N6LKA/MTR2k-Digital-Lockout.git
+git clone https://github.com/N6LKA/MTR2k-Digital-Lockout.git
 cd MTR2k-Digital-Lockout
 sudo ./install.sh node
 sudo nano /etc/mtr2k-digital-lockout/node.conf
 sudo ./install.sh node
 ```
 
-Set `NODE`, `PI_ADDR` and `SHARED_KEY`, and `MANAGE_TELEMETRY=no` if the repeater does not use telemetry. If the node has a firewall, allow UDP port 55555 from Pi-Star. (Pi-Star's firewall blocks most outgoing ports, so keep the port in 55550-55580.)
+Set `NODE`, `PI_ADDR` and `SHARED_KEY`, and `MANAGE_TELEMETRY=no` if the repeater does not use telemetry. Check `telemdefault` for your node in `rpt.conf` first: `0` is off (use `no`), `1` is always on (use `yes` with `TELEMETRY_ON_COP=33`), `2` is on demand (use `yes` with `35`). If the node has a firewall, allow UDP port 55555 from Pi-Star. (Pi-Star's firewall blocks most outgoing ports, so keep the port in 55550-55580.)
 
 ### Pi-Star
 
 ```bash
 cd /tmp && rm -rf MTR2k-Digital-Lockout
-git clone -b develop https://github.com/N6LKA/MTR2k-Digital-Lockout.git
+git clone https://github.com/N6LKA/MTR2k-Digital-Lockout.git
 cd MTR2k-Digital-Lockout
 sudo ./install.sh pistar
 rpi-rw
