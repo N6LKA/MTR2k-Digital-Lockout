@@ -2,7 +2,7 @@
 
 Software lockout for an MTR2000 repeater that runs both AllStar and Pi-Star: while any digital mode is in use, AllStar is kept from transmitting. No wiring or wildcard changes.
 
-**Status:** in development. Tested off-air only.
+**Status:** in development. Running on one repeater, still being tested on the air.
 
 ## How it works
 
