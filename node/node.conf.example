@@ -6,8 +6,9 @@ NODE=
 PI_ADDR=
 # Long random string, identical in pi.conf
 SHARED_KEY=
-# UDP port to listen on
-PORT=17300
+# UDP port to listen on. Pi-Star's firewall only lets certain ports out;
+# 55550-55580 are allowed.
+PORT=55555
 
 # yes = only log the commands, send nothing to AllStar. Set to no to go live.
 DRY_RUN=yes

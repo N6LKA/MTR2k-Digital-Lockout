@@ -5,7 +5,7 @@ NODE_ADDR=
 # Same string as in node.conf
 SHARED_KEY=
 # Same port as in node.conf
-PORT=17300
+PORT=55555
 
 LOG_DIR=/var/log/pi-star
 LOG_PREFIX=MMDVM

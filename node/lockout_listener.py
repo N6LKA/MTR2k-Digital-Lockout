@@ -19,7 +19,7 @@ log = logging.getLogger("lockout")
 
 DEFAULTS = {
     "LISTEN_ADDR": "0.0.0.0",
-    "PORT": "17300",
+    "PORT": "55555",
     "PI_ADDR": "",
     "NODE": "",
     "SHARED_KEY": "",

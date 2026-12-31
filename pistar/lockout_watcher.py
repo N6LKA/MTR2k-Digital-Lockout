@@ -19,7 +19,7 @@ log = logging.getLogger("lockout")
 
 DEFAULTS = {
     "NODE_ADDR": "",
-    "PORT": "17300",
+    "PORT": "55555",
     "SHARED_KEY": "",
     "LOG_DIR": "/var/log/pi-star",
     "LOG_PREFIX": "MMDVM",
@@ -117,7 +117,7 @@ def main():
     heartbeat = float(cfg["HEARTBEAT_SECONDS"])
     target = (cfg["NODE_ADDR"], int(cfg["PORT"]))
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    last_state, last_sent = None, 0.0
+    last_state, last_sent, failing = None, 0.0, False
 
     log.info("watching %s, reporting to %s:%s", follower.pattern, *target)
     while True:
@@ -130,10 +130,15 @@ def main():
                 log.info("digital %s (mode: %s)", state, tracker.mode)
             try:
                 sock.sendto(build_packet(cfg["SHARED_KEY"], state, time.time()), target)
-                last_state, last_sent = state, now
+                if failing:
+                    log.info("sending again")
+                failing = False
             except OSError as err:
-                log.warning("send failed: %s", err)
-                last_sent = now
+                if not failing:  # say it once, not every heartbeat
+                    log.warning("send failed: %s", err)
+                failing = True
+            # a failed send waits for the next heartbeat too
+            last_state, last_sent = state, now
         time.sleep(0.1)
 
 

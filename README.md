@@ -31,7 +31,7 @@ sudo nano /etc/mtr2k-digital-lockout/node.conf
 sudo ./install.sh node
 ```
 
-Set `NODE`, `PI_ADDR` and `SHARED_KEY`, and `MANAGE_TELEMETRY=no` if the repeater does not use telemetry. If the node has a firewall, allow UDP port 17300 from Pi-Star.
+Set `NODE`, `PI_ADDR` and `SHARED_KEY`, and `MANAGE_TELEMETRY=no` if the repeater does not use telemetry. If the node has a firewall, allow UDP port 55555 from Pi-Star. (Pi-Star's firewall blocks most outgoing ports, so keep the port in 55550-55580.)
 
 ### Pi-Star
 
