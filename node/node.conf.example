@@ -1,0 +1,25 @@
+# AllStar node settings. Lines are KEY=VALUE.
+
+# AllStar node number of the RF repeater
+NODE=
+# Pi-Star's address (messages from anywhere else are ignored)
+PI_ADDR=
+# Long random string, identical in pi.conf
+SHARED_KEY=
+# UDP port to listen on
+PORT=17300
+
+# yes = only log the commands, send nothing to AllStar. Set to no to go live.
+DRY_RUN=yes
+
+# yes = turn telemetry back on after digital; no = turn it off and leave it off
+MANAGE_TELEMETRY=yes
+# cop number that restores your telemetry: 35 = on demand, 33 = always
+TELEMETRY_ON_COP=35
+
+# Extra delay after Pi-Star reports idle. Pi-Star's Mode Hang already applies.
+HOLD_SECONDS=0
+# Telemetry comes back this long after TX is re-enabled
+TELEMETRY_DELAY=300
+# Re-enable TX if nothing about digital activity is heard for this long
+FAILSAFE_SECONDS=180

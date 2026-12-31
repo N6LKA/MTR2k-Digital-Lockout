@@ -1,0 +1,14 @@
+[Unit]
+Description=MTR2k digital lockout (AllStar node listener)
+After=network-online.target asterisk.service
+Wants=network-online.target
+
+[Service]
+User=asterisk
+StateDirectory=mtr2k-digital-lockout
+ExecStart=/usr/bin/python3 /usr/local/lib/mtr2k-digital-lockout/lockout_listener.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

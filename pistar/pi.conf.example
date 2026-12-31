@@ -1,0 +1,18 @@
+# Pi-Star settings. Lines are KEY=VALUE.
+
+# AllStar node's address
+NODE_ADDR=
+# Same string as in node.conf
+SHARED_KEY=
+# Same port as in node.conf
+PORT=17300
+
+LOG_DIR=/var/log/pi-star
+LOG_PREFIX=MMDVM
+
+# "Mode set to" names that do NOT block AllStar. All others do.
+IGNORE_MODES=Idle,Lockout
+
+HEARTBEAT_SECONDS=3
+# Treat digital as idle if the log is silent this long while in a digital mode
+MAX_SILENT_SECONDS=240

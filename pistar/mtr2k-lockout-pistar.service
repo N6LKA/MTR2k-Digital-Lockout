@@ -1,0 +1,13 @@
+[Unit]
+Description=MTR2k digital lockout (Pi-Star watcher)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nobody
+ExecStart=/usr/bin/python3 /usr/local/lib/mtr2k-digital-lockout/lockout_watcher.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
