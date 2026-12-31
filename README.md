@@ -47,6 +47,19 @@ sudo ./install.sh pistar
 
 Set `NODE_ADDR` and `SHARED_KEY`. The installer leaves the disk read-only again when it finishes.
 
+## Update
+
+On each machine, fetch the new version and run the installer again:
+
+```bash
+cd /tmp && rm -rf MTR2k-Digital-Lockout
+git clone https://github.com/N6LKA/MTR2k-Digital-Lockout.git
+cd MTR2k-Digital-Lockout
+sudo ./install.sh node      # on Pi-Star: sudo ./install.sh pistar
+```
+
+**Your settings and shared key are kept.** The installer never overwrites an existing file in `/etc/mtr2k-digital-lockout/`. A setting added by a newer version uses its default until you add it to your file.
+
 ## Watch-only first
 
 The node starts with `DRY_RUN=yes`: it logs what it would send and leaves AllStar alone.
@@ -64,7 +77,8 @@ What `install.sh` does, for the node (for Pi-Star use `pistar/`, `lockout_watche
 ```bash
 sudo install -d /usr/local/lib/mtr2k-digital-lockout /etc/mtr2k-digital-lockout
 sudo install -m 755 node/lockout_listener.py /usr/local/lib/mtr2k-digital-lockout/
-sudo install -m 640 -g asterisk node/node.conf.example /etc/mtr2k-digital-lockout/node.conf
+# copy the example only if there is no settings file yet
+test -f /etc/mtr2k-digital-lockout/node.conf || sudo install -m 640 -g asterisk node/node.conf.example /etc/mtr2k-digital-lockout/node.conf
 sudo install -m 644 node/mtr2k-lockout-node.service /etc/systemd/system/
 sudo install -d -o asterisk -g asterisk /var/lib/repeater-state   # node only
 sudo systemctl daemon-reload
