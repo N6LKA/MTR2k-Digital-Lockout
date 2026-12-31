@@ -14,30 +14,38 @@ Software lockout for an MTR2000 repeater that runs both AllStar and Pi-Star: whi
 
 ## Install
 
-This repository is private: clone it with an account that has access, or copy the folder to each machine. Run these from inside the folder.
+Requires ASL3 on the node and Pi-Star on the repeater. The two machines must be able to reach each other.
 
-The two machines need the same `SHARED_KEY`. Make one with `openssl rand -hex 32`.
+This repository is private, so `git clone` asks for a GitHub username and a password. Use an access token as the password (GitHub, Settings, Developer settings, Fine-grained tokens: this repository only, Contents: read-only).
+
+Make one shared key and use it on both machines: `openssl rand -hex 32`
 
 ### AllStar node
 
 ```bash
+cd /tmp && rm -rf MTR2k-Digital-Lockout
+git clone -b develop https://github.com/N6LKA/MTR2k-Digital-Lockout.git
+cd MTR2k-Digital-Lockout
 sudo ./install.sh node
-sudo nano /etc/mtr2k-digital-lockout/node.conf   # NODE, PI_ADDR, SHARED_KEY
+sudo nano /etc/mtr2k-digital-lockout/node.conf
 sudo ./install.sh node
 ```
 
-If the node has a firewall, allow the UDP port (default 17300) from Pi-Star.
+Set `NODE`, `PI_ADDR` and `SHARED_KEY`, and `MANAGE_TELEMETRY=no` if the repeater does not use telemetry. If the node has a firewall, allow UDP port 17300 from Pi-Star.
 
 ### Pi-Star
 
 ```bash
+cd /tmp && rm -rf MTR2k-Digital-Lockout
+git clone -b develop https://github.com/N6LKA/MTR2k-Digital-Lockout.git
+cd MTR2k-Digital-Lockout
 sudo ./install.sh pistar
 rpi-rw
-sudo nano /etc/mtr2k-digital-lockout/pi.conf     # NODE_ADDR, SHARED_KEY
+sudo nano /etc/mtr2k-digital-lockout/pi.conf
 sudo ./install.sh pistar
 ```
 
-The installer leaves the disk read-only again when it finishes.
+Set `NODE_ADDR` and `SHARED_KEY`. The installer leaves the disk read-only again when it finishes.
 
 ## Watch-only first
 
