@@ -160,6 +160,41 @@ class StatusTest(unittest.TestCase):
             os.unlink(fake.name)
 
 
+class WatchTest(unittest.TestCase):
+    def test_logs_changes_only_and_names_the_cause(self):
+        clock = Clock()
+        lock = node.Lockout(dict(node.DEFAULTS, NODE="1"), lambda n: True,
+                            lambda: False, clock)
+        states = [True, True, False, False]
+        watch = node.StateWatch(node.DEFAULTS, lambda: states.pop(0), lock, clock)
+        with self.assertLogs("lockout") as logs:
+            for _ in range(3):
+                watch.tick()
+                watch.tick()
+                clock.now += 10
+            lock.blocked, watch.last = True, ()
+            watch.tick()
+        self.assertEqual([r.getMessage() for r in logs.records], [
+            "AllStar system is ENABLED",
+            "AllStar system is DISABLED, and not by the lockout",
+            "AllStar system is DISABLED (lockout, digital in use)"])
+
+    def test_log_file_is_capped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "lockout.log")
+            node.add_log_file(dict(node.DEFAULTS, LOG_FILE=path, LOG_MAX_KB="1"))
+            handler = node.log.handlers[-1]
+            try:
+                for number in range(200):
+                    node.log.warning("line %d", number)
+                self.assertEqual(sorted(os.listdir(folder)),
+                                 ["lockout.log", "lockout.log.1"])
+                self.assertLessEqual(os.path.getsize(path), 1024)
+            finally:
+                node.log.removeHandler(handler)
+                handler.close()
+
+
 class RunnerTest(unittest.TestCase):
     def run_fake(self, script):
         with tempfile.TemporaryDirectory() as folder:

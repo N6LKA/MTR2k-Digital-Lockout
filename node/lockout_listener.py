@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import json
 import logging
+import logging.handlers
 import os
 import re
 import signal
@@ -37,6 +38,9 @@ DEFAULTS = {
     "TELEMETRY_DELAY": "300",
     "FAILSAFE_SECONDS": "180",
     "VERIFY_SECONDS": "2",
+    "STATUS_SECONDS": "10",
+    "LOG_FILE": "/var/lib/mtr2k-digital-lockout/lockout.log",
+    "LOG_MAX_KB": "256",
     "MAX_SKEW": "120",
     "MARKER_DIR": "/var/lib/repeater-state",
     "ASTERISK": "/usr/sbin/asterisk",
@@ -241,7 +245,7 @@ def make_runner(cfg):
     return run_cop
 
 
-def make_status(cfg):
+def make_status(cfg, always=False, quiet=False):
     node, asterisk = cfg["NODE"], cfg["ASTERISK"]
 
     def tx_enabled():
@@ -250,12 +254,62 @@ def make_status(cfg):
                                  check=True, timeout=10, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE).stdout
         except (OSError, subprocess.SubprocessError) as err:
-            log.error("failed: rpt stats %s (%s)", node, err)
+            if not quiet:
+                log.error("failed: rpt stats %s (%s)", node, err)
             return None
         match = SYSTEM_LINE.search(out.decode("utf-8", "replace"))
         return match.group(1) == "ENABLED" if match else None
 
-    return None if yes(cfg["DRY_RUN"]) else tx_enabled
+    return None if yes(cfg["DRY_RUN"]) and not always else tx_enabled
+
+
+class StateWatch:
+    """Logs each change of AllStar's System state, whoever caused it."""
+
+    def __init__(self, cfg, read, lockout, clock=time.monotonic):
+        self.every = float(cfg["STATUS_SECONDS"])
+        self.read = read
+        self.lockout = lockout
+        self.clock = clock
+        self.next = clock()
+        self.last = ()
+
+    def tick(self):
+        # While a check is pending, TX on may not have taken effect yet.
+        if (self.every <= 0 or self.clock() < self.next
+                or self.lockout.verify_at is not None):
+            return
+        self.next = self.clock() + self.every
+        state = self.read()
+        if state == self.last:
+            return
+        self.last = state
+        if state:
+            log.info("AllStar system is ENABLED")
+        elif state is None:
+            log.warning("cannot read AllStar status")
+        elif self.lockout.blocked:
+            log.info("AllStar system is DISABLED (lockout, digital in use)")
+        elif self.lockout.marker_set():
+            log.info("AllStar system is DISABLED (manual disable)")
+        else:
+            log.warning("AllStar system is DISABLED, and not by the lockout")
+
+
+def add_log_file(cfg):
+    """Keep a copy of the log in a file that trims itself."""
+    if not cfg["LOG_FILE"]:
+        return
+    try:
+        handler = logging.handlers.RotatingFileHandler(
+            cfg["LOG_FILE"], maxBytes=int(cfg["LOG_MAX_KB"]) * 1024,
+            backupCount=1)
+    except OSError as err:
+        log.warning("cannot write log file: %s", err)
+        return
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s",
+                                           "%Y-%m-%d %H:%M:%S"))
+    log.addHandler(handler)
 
 
 def make_marker_check(cfg):
@@ -299,12 +353,14 @@ def main():
     missing = [k for k in ("NODE", "PI_ADDR", "SHARED_KEY") if not cfg[k]]
     if missing:
         sys.exit("set %s in %s" % (", ".join(missing), path))
+    add_log_file(cfg)
 
     verifier = Verifier(cfg["SHARED_KEY"], float(cfg["MAX_SKEW"]))
     lockout = Lockout(cfg, make_runner(cfg), make_marker_check(cfg),
                       tx_enabled=make_status(cfg))
     saved = read_state(cfg["STATE_FILE"])
     lockout.restore(saved)
+    watch = StateWatch(cfg, make_status(cfg, always=True, quiet=True), lockout)
 
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.bind((cfg["LISTEN_ADDR"], int(cfg["PORT"])))
@@ -328,6 +384,7 @@ def main():
             elif state == "idle":
                 lockout.idle()
         lockout.tick()
+        watch.tick()
         if lockout.snapshot() != saved:
             saved = lockout.snapshot()
             write_state(cfg["STATE_FILE"], saved)

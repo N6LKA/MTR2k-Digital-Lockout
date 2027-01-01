@@ -27,3 +27,9 @@ FAILSAFE_SECONDS=180
 # This long after TX is re-enabled, confirm AllStar really shows it enabled and
 # send it again if not (up to 3 times). 0 turns the check off.
 VERIFY_SECONDS=2
+
+# How often to look at AllStar's System state and log any change. 0 = never.
+STATUS_SECONDS=10
+# Log file. At this size it is moved to lockout.log.1, replacing the older one.
+LOG_FILE=/var/lib/mtr2k-digital-lockout/lockout.log
+LOG_MAX_KB=256

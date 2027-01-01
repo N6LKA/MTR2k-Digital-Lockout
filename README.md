@@ -9,6 +9,7 @@ Software lockout for an MTR2000 repeater that runs both AllStar and Pi-Star: whi
 - **Pi-Star** follows the MMDVMHost log. Any `Mode set to ...` other than `Idle` or `Lockout` means digital is in use. It reports that to the node in a signed UDP message, every few seconds.
 - **AllStar node** turns TX off (`cop 3`, then `cop 34`) and back on (`cop 34`, then `cop 2`) when digital ends. Pi-Star's Mode Hang sets how long that takes.
 - **Check:** 2 seconds after TX is re-enabled, the node confirms that AllStar reports it enabled, and sends the command again if not.
+- **Log:** commands and every `ENABLED`/`DISABLED` change go to `/var/lib/mtr2k-digital-lockout/lockout.log`, which is capped at 256 KB with one older copy.
 - **Telemetry** (optional) is restored 5 minutes after TX is re-enabled.
 - **Failsafe:** TX is re-enabled if nothing about digital activity is heard for 3 minutes.
 - **Manual disable:** while `/var/lib/repeater-state/<node>.tx-disabled` exists, TX is never re-enabled.
