@@ -9,6 +9,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -16,6 +17,12 @@ import sys
 import time
 
 log = logging.getLogger("lockout")
+
+SYSTEM_LINE = re.compile(r"^System\.+: (ENABLED|DISABLED)", re.MULTILINE)
+MAX_RESENDS = 3
+BUSY_TRIES = 20
+BUSY_WAIT = 0.1
+COMMAND_GAP = 1.0  # give Asterisk time to act on one command before the next
 
 DEFAULTS = {
     "LISTEN_ADDR": "0.0.0.0",
@@ -29,6 +36,7 @@ DEFAULTS = {
     "HOLD_SECONDS": "0",
     "TELEMETRY_DELAY": "300",
     "FAILSAFE_SECONDS": "180",
+    "VERIFY_SECONDS": "2",
     "MAX_SKEW": "120",
     "MARKER_DIR": "/var/lib/repeater-state",
     "ASTERISK": "/usr/sbin/asterisk",
@@ -81,14 +89,20 @@ class Verifier:
 
 
 class Lockout:
-    """The timers and decisions. run_cop(number) returns True on success."""
+    """The timers and decisions. run_cop(number) returns True on success.
+    tx_enabled() returns True or False, or None if it cannot tell."""
 
-    def __init__(self, cfg, run_cop, marker_set, clock=time.monotonic):
+    def __init__(self, cfg, run_cop, marker_set, clock=time.monotonic,
+                 tx_enabled=None):
         self.hold = float(cfg["HOLD_SECONDS"])
         self.telem_delay = float(cfg["TELEMETRY_DELAY"])
         self.failsafe = float(cfg["FAILSAFE_SECONDS"])
         self.manage_telem = yes(cfg["MANAGE_TELEMETRY"])
         self.telem_cop = int(cfg["TELEMETRY_ON_COP"])
+        self.verify = float(cfg["VERIFY_SECONDS"])
+        self.tx_enabled = tx_enabled
+        self.verify_at = None
+        self.resends = 0
         self.run_cop = run_cop
         self.marker_set = marker_set
         self.clock = clock
@@ -108,6 +122,7 @@ class Lockout:
         self.last_active = self.clock()
         self.release_at = None
         self.telem_at = None
+        self.verify_at = None
         if not self.blocked and self._block():
             log.info("digital active: AllStar TX off")
             self.blocked = True
@@ -131,8 +146,32 @@ class Lockout:
         log.info("%s: AllStar TX on", reason)
         self.blocked = False
         self.release_at = None
+        self.resends = 0
+        if self.tx_enabled and self.verify > 0:
+            self.verify_at = self.clock() + self.verify
         if self.manage_telem:
             self.telem_at = self.clock() + self.telem_delay
+
+    def check(self):
+        """Confirm TX really came back on, and send cop 2 again if it did not."""
+        self.verify_at = None
+        if self.marker_set():
+            return
+        state = self.tx_enabled()
+        if state:
+            log.info("checked: AllStar TX is on")
+            return
+        if self.resends >= MAX_RESENDS:
+            log.error("TX still not confirmed on after %d resends, giving up",
+                      self.resends)
+            return
+        self.resends += 1
+        log.warning("checked: %s, sending TX on again",
+                    "AllStar TX is still off" if state is False
+                    else "cannot read AllStar status")
+        self.run_cop(34)
+        self.run_cop(2)
+        self.verify_at = self.clock() + self.verify
 
     def tick(self):
         now = self.clock()
@@ -147,7 +186,10 @@ class Lockout:
                 self.release("digital idle")
             elif now - self.last_active >= self.failsafe:
                 self.release("failsafe")
-        elif self.telem_at is not None and now >= self.telem_at:
+            return
+        if self.verify_at is not None and now >= self.verify_at:
+            self.check()
+        if self.telem_at is not None and now >= self.telem_at:
             if marker or self.run_cop(self.telem_cop):
                 self.telem_at = None
 
@@ -166,21 +208,54 @@ class Lockout:
 def make_runner(cfg):
     node, asterisk, dry = cfg["NODE"], cfg["ASTERISK"], yes(cfg["DRY_RUN"])
 
+    last_sent = [None]
+
     def run_cop(number):
         command = "rpt cmd %s cop %d" % (node, number)
         if dry:
             log.info("DRY RUN, not sent: %s", command)
             return True
-        try:
-            subprocess.run([asterisk, "-rx", command], check=True, timeout=10,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        except (OSError, subprocess.SubprocessError) as err:
-            log.error("failed: %s (%s)", command, err)
-            return False
-        log.info("sent: %s", command)
-        return True
+        # Asterisk holds one rpt command at a time and drops the next with
+        # "Node N is busy", still exiting 0, so the reply has to be read.
+        if last_sent[0] is not None:
+            time.sleep(max(0.0, last_sent[0] + COMMAND_GAP - time.monotonic()))
+        for _ in range(BUSY_TRIES):
+            try:
+                reply = subprocess.run(
+                    [asterisk, "-rx", command], check=True, timeout=10,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE
+                ).stdout.decode("utf-8", "replace").strip()
+            except (OSError, subprocess.SubprocessError) as err:
+                log.error("failed: %s (%s)", command, err)
+                return False
+            if not reply:
+                last_sent[0] = time.monotonic()
+                log.info("sent: %s", command)
+                return True
+            if "is busy" not in reply:
+                break
+            time.sleep(BUSY_WAIT)
+        log.error("failed: %s (%s)", command, reply)
+        return False
 
     return run_cop
+
+
+def make_status(cfg):
+    node, asterisk = cfg["NODE"], cfg["ASTERISK"]
+
+    def tx_enabled():
+        try:
+            out = subprocess.run([asterisk, "-rx", "rpt stats %s" % node],
+                                 check=True, timeout=10, stdout=subprocess.PIPE,
+                                 stderr=subprocess.PIPE).stdout
+        except (OSError, subprocess.SubprocessError) as err:
+            log.error("failed: rpt stats %s (%s)", node, err)
+            return None
+        match = SYSTEM_LINE.search(out.decode("utf-8", "replace"))
+        return match.group(1) == "ENABLED" if match else None
+
+    return None if yes(cfg["DRY_RUN"]) else tx_enabled
 
 
 def make_marker_check(cfg):
@@ -226,7 +301,8 @@ def main():
         sys.exit("set %s in %s" % (", ".join(missing), path))
 
     verifier = Verifier(cfg["SHARED_KEY"], float(cfg["MAX_SKEW"]))
-    lockout = Lockout(cfg, make_runner(cfg), make_marker_check(cfg))
+    lockout = Lockout(cfg, make_runner(cfg), make_marker_check(cfg),
+                      tx_enabled=make_status(cfg))
     saved = read_state(cfg["STATE_FILE"])
     lockout.restore(saved)
 

@@ -8,6 +8,7 @@ Software lockout for an MTR2000 repeater that runs both AllStar and Pi-Star: whi
 
 - **Pi-Star** follows the MMDVMHost log. Any `Mode set to ...` other than `Idle` or `Lockout` means digital is in use. It reports that to the node in a signed UDP message, every few seconds.
 - **AllStar node** turns TX off (`cop 3`, then `cop 34`) and back on (`cop 34`, then `cop 2`) when digital ends. Pi-Star's Mode Hang sets how long that takes.
+- **Check:** 2 seconds after TX is re-enabled, the node confirms that AllStar reports it enabled, and sends the command again if not.
 - **Telemetry** (optional) is restored 5 minutes after TX is re-enabled.
 - **Failsafe:** TX is re-enabled if nothing about digital activity is heard for 3 minutes.
 - **Manual disable:** while `/var/lib/repeater-state/<node>.tx-disabled` exists, TX is never re-enabled.
@@ -47,6 +48,19 @@ sudo ./install.sh pistar
 
 Set `NODE_ADDR` and `SHARED_KEY`. The installer leaves the disk read-only again when it finishes.
 
+## Update
+
+On each machine, fetch the new version and run the installer again:
+
+```bash
+cd /tmp && rm -rf MTR2k-Digital-Lockout
+git clone https://github.com/N6LKA/MTR2k-Digital-Lockout.git
+cd MTR2k-Digital-Lockout
+sudo ./install.sh node      # on Pi-Star: sudo ./install.sh pistar
+```
+
+**Your settings and shared key are kept.** The installer never overwrites an existing file in `/etc/mtr2k-digital-lockout/`. A setting added by a newer version uses its default until you add it to your file.
+
 ## Watch-only first
 
 The node starts with `DRY_RUN=yes`: it logs what it would send and leaves AllStar alone.
@@ -64,7 +78,8 @@ What `install.sh` does, for the node (for Pi-Star use `pistar/`, `lockout_watche
 ```bash
 sudo install -d /usr/local/lib/mtr2k-digital-lockout /etc/mtr2k-digital-lockout
 sudo install -m 755 node/lockout_listener.py /usr/local/lib/mtr2k-digital-lockout/
-sudo install -m 640 -g asterisk node/node.conf.example /etc/mtr2k-digital-lockout/node.conf
+# copy the example only if there is no settings file yet
+test -f /etc/mtr2k-digital-lockout/node.conf || sudo install -m 640 -g asterisk node/node.conf.example /etc/mtr2k-digital-lockout/node.conf
 sudo install -m 644 node/mtr2k-lockout-node.service /etc/systemd/system/
 sudo install -d -o asterisk -g asterisk /var/lib/repeater-state   # node only
 sudo systemctl daemon-reload

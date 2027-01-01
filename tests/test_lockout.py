@@ -102,11 +102,88 @@ class LockoutTest(unittest.TestCase):
         lock.tick()
         self.assertFalse(lock.blocked)
 
+    def checked(self, states):
+        lock = self.make(VERIFY_SECONDS="30")
+        lock.tx_enabled = lambda: states.pop(0)
+        lock.active()
+        lock.idle()
+        del self.sent[:]
+        return lock
+
+    def test_check_leaves_enabled_tx_alone(self):
+        lock = self.checked([True])
+        self.later(lock, 30)
+        self.later(lock, 30)
+        self.assertEqual(self.sent, [])
+
+    def test_check_resends_until_enabled(self):
+        lock = self.checked([False, None, True])
+        self.later(lock, 29)
+        self.assertEqual(self.sent, [])
+        for seconds in (1, 30, 30, 30):
+            self.later(lock, seconds)
+        self.assertEqual(self.sent, [34, 2, 34, 2])
+
+    def test_check_gives_up(self):
+        lock = self.checked([False] * 4)
+        for _ in range(6):
+            self.later(lock, 30)
+        self.assertEqual(self.sent.count(2), 3)
+
+    def test_check_skipped_for_new_digital_or_manual_disable(self):
+        lock = self.checked([])
+        lock.active()
+        self.later(lock, 60)
+        lock.idle()
+        self.marker = True
+        del self.sent[:]
+        self.later(lock, 30)
+        self.assertEqual(self.sent, [])
+
     def test_restart_while_blocked(self):
         lock = self.make()
         lock.restore({"blocked": True})
         lock.idle()
         self.assertEqual(self.sent, [34, 2])
+
+
+class StatusTest(unittest.TestCase):
+    def test_reads_system_line(self):
+        for text, want in (("System....................: ENABLED", True),
+                           ("System....................: DISABLED", False),
+                           ("Selected system state.....: 0", None)):
+            with tempfile.NamedTemporaryFile("w", delete=False) as fake:
+                fake.write("#!/bin/sh\necho '%s'\n" % text)
+            os.chmod(fake.name, 0o755)
+            cfg = dict(node.DEFAULTS, NODE="1", DRY_RUN="no", ASTERISK=fake.name)
+            self.assertEqual(node.make_status(cfg)(), want, text)
+            os.unlink(fake.name)
+
+
+class RunnerTest(unittest.TestCase):
+    def run_fake(self, script):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = os.path.join(folder, "asterisk")
+            with open(fake, "w") as handle:
+                handle.write("#!/bin/sh\ncd %s\n%s\n" % (folder, script))
+            os.chmod(fake, 0o755)
+            cfg = dict(node.DEFAULTS, NODE="1", DRY_RUN="no", ASTERISK=fake)
+            return node.make_runner(cfg)(2)
+
+    def test_busy_command_is_sent_again(self):
+        self.assertTrue(self.run_fake(
+            "[ -f seen ] && exit 0; touch seen; echo 'Node 1 is busy.'"))
+
+    def test_back_to_back_commands_are_spaced(self):
+        cfg = dict(node.DEFAULTS, NODE="1", DRY_RUN="no", ASTERISK="/bin/true")
+        run = node.make_runner(cfg)
+        start = node.time.monotonic()
+        self.assertTrue(run(34) and run(2))
+        self.assertGreaterEqual(node.time.monotonic() - start, node.COMMAND_GAP)
+
+    def test_rejected_command_is_a_failure(self):
+        self.assertFalse(self.run_fake("echo 'Node 1 is busy.'"))
+        self.assertFalse(self.run_fake("echo 'Unknown node number 1.'"))
 
 
 class MessageTest(unittest.TestCase):
