@@ -17,8 +17,6 @@ Software lockout for an MTR2000 repeater that runs both AllStar and Pi-Star: whi
 
 Requires ASL3 on the node and Pi-Star on the repeater. The two machines must be able to reach each other.
 
-This repository is private, so `git clone` asks for a GitHub username and a password. Use an access token as the password (GitHub, Settings, Developer settings, Fine-grained tokens: this repository only, Contents: read-only).
-
 Make one shared key and use it on both machines: `openssl rand -hex 32`
 
 ### AllStar node
