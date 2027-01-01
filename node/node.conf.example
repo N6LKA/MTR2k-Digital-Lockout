@@ -24,3 +24,6 @@ HOLD_SECONDS=0
 TELEMETRY_DELAY=300
 # Re-enable TX if nothing about digital activity is heard for this long
 FAILSAFE_SECONDS=180
+# This long after TX is re-enabled, confirm AllStar really shows it enabled and
+# send it again if not (up to 3 times). 0 turns the check off.
+VERIFY_SECONDS=2
